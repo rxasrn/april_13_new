@@ -1,0 +1,223 @@
+.clogs-page { padding: 8px 0; }
+
+.clogs-header h1 {
+  margin: 0;
+  color: #eaf2ff;
+  font-size: 1.5rem;
+}
+
+.clogs-header p {
+  margin: 8px 0 16px;
+  color: #a9bfdc;
+  font-size: 0.92rem;
+}
+
+.clogs-error {
+  color: #fda4af;
+  margin-bottom: 10px;
+}
+
+.clogs-list {
+  display: grid;
+  gap: 12px;
+}
+
+.clogs-item {
+  background: linear-gradient(145deg, rgba(15, 29, 47, 0.88), rgba(12, 31, 54, 0.76));
+  border: 1px solid rgba(184, 210, 246, 0.2);
+  border-radius: 14px;
+  padding: 14px;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 14px;
+  align-items: center;
+  box-shadow: inset 0.75px 0.75px 0 rgba(255, 255, 255, 0.1);
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.clogs-item:hover {
+  border-color: rgba(128, 176, 255, 0.45);
+  background: linear-gradient(145deg, rgba(18, 34, 55, 0.92), rgba(15, 38, 64, 0.8));
+}
+
+.clogs-item__main h3 {
+  margin: 0;
+  color: #f1f7ff;
+  font-size: 1rem;
+}
+
+.clogs-item__main p {
+  margin: 4px 0;
+  color: #c8d8ef;
+  font-size: 0.88rem;
+}
+
+.clogs-item__main span {
+  color: #9fb6d7;
+  font-size: 0.8rem;
+}
+
+.clogs-item__rating {
+  display: grid;
+  gap: 4px;
+  text-align: right;
+}
+
+.clogs-item__rating strong {
+  color: #c9daef;
+  font-size: 0.78rem;
+}
+
+.clogs-stars {
+  color: #9eb3ce;
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.clogs-stars.is-rated { color: #f59e0b; }
+
+.clogs-transcript-btn {
+  border: 1px solid rgba(96, 165, 250, 0.58);
+  background: rgba(33, 75, 145, 0.28);
+  color: #cfe2ff;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.clogs-transcript-btn:hover {
+  background: rgba(40, 92, 176, 0.38);
+  border-color: rgba(125, 183, 255, 0.72);
+}
+
+.clogs-empty {
+  border: 1px dashed rgba(161, 189, 229, 0.38);
+  border-radius: 14px;
+  padding: 18px;
+  color: #a9bfdc;
+  text-align: center;
+  background: rgba(12, 24, 40, 0.78);
+}
+
+.clogs-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 999;
+  padding: 16px;
+}
+
+.clogs-modal {
+  width: min(92vw, 760px);
+  max-height: 80vh;
+  overflow: hidden;
+  border-radius: 14px;
+  background: linear-gradient(165deg, rgba(11, 22, 38, 0.98), rgba(9, 18, 32, 0.98));
+  border: 1px solid rgba(128, 176, 255, 0.26);
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 28px 64px rgba(15, 23, 42, 0.5);
+}
+
+.clogs-modal__header {
+  padding: 14px 16px;
+  border-bottom: 1px solid rgba(128, 176, 255, 0.2);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.clogs-modal__header h2 {
+  margin: 0;
+  font-size: 1rem;
+  color: #eaf2ff;
+}
+
+.clogs-modal__header span {
+  color: #9fb6d7;
+  font-size: 0.8rem;
+  flex: 1;
+}
+
+.clogs-close-btn {
+  border: 1px solid rgba(128, 176, 255, 0.34);
+  border-radius: 8px;
+  background: rgba(18, 38, 63, 0.76);
+  color: #d8e7ff;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.clogs-close-btn:hover {
+  background: rgba(27, 54, 89, 0.86);
+}
+
+.clogs-transcript {
+  overflow: auto;
+  padding: 14px 16px;
+  display: grid;
+  gap: 10px;
+  background: rgba(8, 18, 31, 0.86);
+}
+
+.clogs-transcript > p {
+  color: #b8cce8;
+  margin: 0;
+}
+
+.clogs-msg {
+  border: 1px solid rgba(161, 189, 229, 0.22);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: rgba(16, 32, 53, 0.86);
+}
+
+.clogs-msg__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.clogs-msg__head strong {
+  color: #eaf2ff;
+  font-size: 0.86rem;
+}
+
+.clogs-msg__head span {
+  color: #9fb6d7;
+  font-size: 0.76rem;
+}
+
+.clogs-msg p {
+  margin: 0;
+  color: #d4e3f8;
+  font-size: 0.86rem;
+  white-space: pre-wrap;
+}
+
+.clogs-msg a {
+  color: #9ec6ff;
+  font-weight: 600;
+}
+
+.clogs-msg__image {
+  display: block;
+  width: min(280px, 100%);
+  max-height: 260px;
+  object-fit: cover;
+  border-radius: 8px;
+  margin: 0 0 8px;
+  background: rgba(46, 78, 116, 0.44);
+}
+
+@media (max-width: 900px) {
+  .clogs-item { grid-template-columns: 1fr; }
+  .clogs-item__rating { text-align: left; }
+}
