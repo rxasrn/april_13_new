@@ -76,6 +76,40 @@ const invokeAssistant = ({ accessToken, cleanMessage, history }) =>
     },
   });
 
+const readFunctionContextMessage = async (context) => {
+  if (!context) return '';
+
+  const parseText = (responseText) => {
+    const raw = String(responseText || '').trim();
+    if (!raw) return '';
+
+    try {
+      const parsed = JSON.parse(raw);
+      return String(parsed?.error || parsed?.message || raw).trim();
+    } catch {
+      return raw;
+    }
+  };
+
+  try {
+    if (typeof context.clone === 'function') {
+      const cloned = context.clone();
+      const clonedText = await cloned.text();
+      const parsed = parseText(clonedText);
+      if (parsed) return parsed;
+    }
+  } catch {
+    // Fall through to direct context body read.
+  }
+
+  try {
+    const directText = await context.text();
+    return parseText(directText);
+  } catch {
+    return '';
+  }
+};
+
 const isLikelyAuthFailure = ({ statusCode, message }) => {
   const normalized = String(message || '').toLowerCase();
   const hasUnsupportedTokenAlgorithm =
@@ -95,24 +129,17 @@ const isLikelyAuthFailure = ({ statusCode, message }) => {
 };
 
 const extractFunctionError = async (error) => {
-  let detailedMessage = error?.message || 'Unable to contact the AI assistant.';
-  const statusCode = Number(error?.context?.status || 0);
+  let detailedMessage =
+    String(error?.details || '').trim() ||
+    String(error?.error?.message || '').trim() ||
+    String(error?.message || '').trim() ||
+    'Unable to contact the AI assistant.';
+  const statusCode = Number(error?.context?.status || error?.status || 0);
 
   try {
-    if (error?.context) {
-      const responseText = await error.context.text();
-      try {
-        const parsed = JSON.parse(responseText);
-        if (parsed?.error) {
-          detailedMessage = parsed.error;
-        } else if (responseText?.trim()) {
-          detailedMessage = responseText.trim();
-        }
-      } catch {
-        if (responseText?.trim()) {
-          detailedMessage = responseText.trim();
-        }
-      }
+    const contextMessage = await readFunctionContextMessage(error?.context);
+    if (contextMessage) {
+      detailedMessage = contextMessage;
     }
   } catch {
     // Keep fallback message when response payload cannot be parsed.
@@ -167,6 +194,29 @@ export async function requestInformationalAssistant({ message, history = [] }) {
 
     if (error) {
       const retryExtracted = await extractFunctionError(error);
+
+      // Recovery fallback: retry once with an empty history on 5xx responses.
+      // This avoids hard failures caused by malformed/oversized conversation context.
+      if (retryExtracted.statusCode >= 500 && Array.isArray(history) && history.length > 0) {
+        const fallbackResult = await invokeAssistant({
+          accessToken: session.access_token,
+          cleanMessage,
+          history: [],
+        });
+
+        if (!fallbackResult.error && fallbackResult.data?.reply) {
+          return {
+            kind: fallbackResult.data.kind || 'answer',
+            reply: String(fallbackResult.data.reply).trim(),
+          };
+        }
+
+        if (fallbackResult.error) {
+          const fallbackExtracted = await extractFunctionError(fallbackResult.error);
+          throw new Error(fallbackExtracted.detailedMessage);
+        }
+      }
+
       throw new Error(retryExtracted.detailedMessage);
     }
   }

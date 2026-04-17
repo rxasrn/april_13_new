@@ -7,8 +7,12 @@ const corsHeaders: Record<string, string> = {
 }
 
 const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash'
+const MODEL_DISCOVERY_CACHE_MS = 5 * 60 * 1000
+const MODEL_FALLBACK_PREFERENCES = ['gemini-2.0-flash', 'gemini-2.0-flash-lite']
 const MAX_HISTORY_TURNS = 12
 const MAX_MESSAGE_LENGTH = 2000
+
+let cachedGenerateContentModels: { expiresAt: number; models: string[] } | null = null
 
 const SYSTEM_PROMPT = `You are the BatasMo Informational Assistant, representing a local law firm in the Philippines.
 
@@ -55,6 +59,16 @@ const toGeminiContents = (history: SanitizedHistoryTurn[], message: string) => {
     merged.push({ role: 'user', content: message })
   }
 
+  // Gemini requests should start with a user turn. The UI seed message is assistant-only,
+  // so drop leading assistant turns to prevent invalid chat role ordering.
+  while (merged.length > 0 && merged[0].role === 'assistant') {
+    merged.shift()
+  }
+
+  if (merged.length === 0) {
+    merged.push({ role: 'user', content: message })
+  }
+
   return merged.map((turn) => ({
     role: turn.role === 'assistant' ? 'model' : 'user',
     parts: [{ text: turn.content }],
@@ -70,48 +84,127 @@ const readGeminiReply = (payload: any): string => {
   return String(text || '').trim()
 }
 
+const normalizeModelName = (value: unknown): string => String(value || '').trim().replace(/^models\//, '')
+
+const listGenerateContentModels = async (apiKey: string): Promise<string[]> => {
+  const now = Date.now()
+  if (cachedGenerateContentModels && cachedGenerateContentModels.expiresAt > now) {
+    return cachedGenerateContentModels.models
+  }
+
+  const endpoint =
+    `https://generativelanguage.googleapis.com/v1beta/models` +
+    `?key=${encodeURIComponent(apiKey)}`
+
+  const response = await fetch(endpoint, { method: 'GET' })
+  const payload = await response.json().catch(() => ({}))
+
+  if (!response.ok) {
+    const detail = String(payload?.error?.message || response.statusText || 'Model discovery failed')
+    throw new Error(detail)
+  }
+
+  const models = Array.isArray(payload?.models) ? payload.models : []
+  const discovered = models
+    .filter((model: any) =>
+      Array.isArray(model?.supportedGenerationMethods) &&
+      model.supportedGenerationMethods.includes('generateContent'),
+    )
+    .map((model: any) => normalizeModelName(model?.name))
+    .filter(Boolean)
+
+  const uniqueModels = [...new Set(discovered)]
+
+  cachedGenerateContentModels = {
+    expiresAt: now + MODEL_DISCOVERY_CACHE_MS,
+    models: uniqueModels,
+  }
+
+  return uniqueModels
+}
+
+const getModelCandidates = async (configuredModel: string, apiKey: string): Promise<string[]> => {
+  const preferred = [configuredModel, DEFAULT_GEMINI_MODEL, ...MODEL_FALLBACK_PREFERENCES]
+    .map(normalizeModelName)
+    .filter((value, index, arr) => Boolean(value) && arr.indexOf(value) === index)
+
+  try {
+    const available = await listGenerateContentModels(apiKey)
+    if (!available.length) return preferred
+
+    const availableSet = new Set(available)
+    const preferredAvailable = preferred.filter((modelName) => availableSet.has(modelName))
+    if (preferredAvailable.length > 0) {
+      return preferredAvailable
+    }
+
+    const flashModel = available.find((modelName) => modelName.includes('flash'))
+    if (flashModel) {
+      return [flashModel]
+    }
+
+    return [available[0]]
+  } catch (error) {
+    console.warn('[informational-ai-assistant] Model discovery failed:', error)
+    return preferred
+  }
+}
+
 const generateInformationalReply = async (params: {
   apiKey: string
   model: string
   message: string
   history: SanitizedHistoryTurn[]
 }) => {
-  const endpoint =
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(params.model)}` +
-    `:generateContent?key=${encodeURIComponent(params.apiKey)}`
+  const candidateModels = await getModelCandidates(params.model, params.apiKey)
+  const modelErrors: string[] = []
 
-  const geminiRes = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      systemInstruction: {
-        role: 'system',
-        parts: [{ text: SYSTEM_PROMPT }],
+  for (let index = 0; index < candidateModels.length; index += 1) {
+    const modelName = candidateModels[index]
+    const endpoint =
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}` +
+      `:generateContent?key=${encodeURIComponent(params.apiKey)}`
+
+    const geminiRes = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
       },
-      contents: toGeminiContents(params.history, params.message),
-      generationConfig: {
-        temperature: 0.25,
-        topP: 0.9,
-        maxOutputTokens: 700,
-      },
-    }),
-  })
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{ text: SYSTEM_PROMPT }],
+        },
+        contents: toGeminiContents(params.history, params.message),
+        generationConfig: {
+          temperature: 0.25,
+          topP: 0.9,
+          maxOutputTokens: 1024,
+        },
+      }),
+    })
 
-  const geminiJson = await geminiRes.json().catch(() => ({}))
+    const geminiJson = await geminiRes.json().catch(() => ({}))
 
-  if (!geminiRes.ok) {
-    const detail = String(geminiJson?.error?.message || geminiRes.statusText || 'Gemini request failed')
-    throw new Error(detail)
+    if (!geminiRes.ok) {
+      const detail = String(geminiJson?.error?.message || geminiRes.statusText || 'Gemini request failed')
+      modelErrors.push(`${modelName}: ${detail}`)
+
+      if (index < candidateModels.length - 1) {
+        continue
+      }
+
+      throw new Error(modelErrors.join(' || '))
+    }
+
+    const reply = readGeminiReply(geminiJson)
+    if (reply) {
+      return reply
+    }
+
+    modelErrors.push(`${modelName}: Gemini returned an empty response`)
   }
 
-  const reply = readGeminiReply(geminiJson)
-  if (!reply) {
-    throw new Error('Gemini returned an empty response')
-  }
-
-  return reply
+  throw new Error(modelErrors.join(' || ') || 'Gemini request failed')
 }
 
 Deno.serve(async (req) => {
@@ -181,6 +274,7 @@ Deno.serve(async (req) => {
     return json({ reply }, 200)
   } catch (error) {
     console.error('[informational-ai-assistant] Gemini error:', error)
-    return json({ error: 'Failed to generate assistant response' }, 500)
+    const detail = error instanceof Error ? error.message : 'Failed to generate assistant response'
+    return json({ error: `Failed to generate assistant response: ${detail}` }, 500)
   }
 })
